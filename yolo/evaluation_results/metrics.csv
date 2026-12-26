@@ -1,0 +1,21 @@
+Metric,Value
+Validation images,396
+Ground truth potholes,1395
+True positive boxes,926
+False positive boxes,252
+False negative boxes,469
+Precision,0.7860780984719864
+Recall,0.6637992831541218
+F1-score,0.719782355227361
+mAP@0.5,0.7578235882393329
+mAP@0.5:0.95,0.4820209700473391
+Image-level accuracy,0.9621212121212122
+Average inference time (ms),465.94225610606355
+Minimum inference time (ms),438.96299099992575
+Maximum inference time (ms),505.4542440000205
+Average local processing (ms),468.30175270202176
+Model-only FPS,2.146188689467923
+Image TP,381
+Image FP,0
+Image FN,15
+Image TN,0

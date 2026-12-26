@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>RoadWatch | Pothole Detection</title>
+
+    <!-- Existing stylesheet -->
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <!-- Leaflet Map CSS -->
+
+    <link rel="stylesheet"
+          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <style>
+
+        .map-section {
+            background: white;
+            padding: 24px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            color: #1e293b;
+        }
+
+        #pothole-map {
+            width: 100%;
+            height: 450px;
+            border-radius: 10px;
+            margin-top: 20px;
+            z-index: 1;
+        }
+
+        .map-info {
+            font-size: 14px;
+            color: #64748b;
+            margin-top: 12px;
+        }
+
+        .map-popup {
+            min-width: 200px;
+        }
+
+        .map-popup h3 {
+            margin: 0 0 10px;
+            color: #dc2626;
+        }
+
+        .map-popup img {
+            width: 100%;
+            max-height: 180px;
+            object-fit: contain;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+
+        .map-popup p {
+            margin: 5px 0;
+            font-size: 13px;
+        }
+
+        .map-link {
+            display: inline-block;
+            background: #2563eb;
+            color: white !important;
+            padding: 8px 12px;
+            border-radius: 6px;
+            text-decoration: none;
+            margin-top: 8px;
+        }
+
+        .image-thumbnail {
+            width: 90px;
+            height: 65px;
+            object-fit: cover;
+            border-radius: 6px;
+        }
+
+        .gps-valid {
+            color: #16a34a;
+            font-weight: 600;
+        }
+
+        .gps-missing {
+            color: #94a3b8;
+        }
+
+        .refresh-info {
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 8px;
+        }
+
+        @media (max-width: 768px) {
+
+            #pothole-map {
+                height: 350px;
+            }
+
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+    <!-- SIDEBAR -->
+
+    <aside class="sidebar">
+
+        <h2>RoadWatch</h2>
+
+        <p class="subtitle">
+            Pothole Monitoring
+        </p>
+
+        <nav>
+
+            <a class="active" href="/">
+                Dashboard
+            </a>
+
+            <a href="#map-section">
+                Pothole Map
+            </a>
+
+            <a href="#records-section">
+                Pothole Records
+            </a>
+
+        </nav>
+
+        <div class="sidebar-footer">
+            ESP32 + YOLO
+        </div>
+
+    </aside>
+
+
+    <!-- MAIN CONTENT -->
+
+    <main class="main-content">
+
+        <header class="topbar">
+
+            <div>
+
+                <h1>Pothole Detection</h1>
+
+                <p>
+                    IoT and AI-based road condition monitoring
+                </p>
+
+            </div>
+
+            <div class="status">
+
+                <span class="status-dot"></span>
+
+                <span id="dashboard-status">
+                    {% if database_error %}
+                        Database unavailable
+                    {% else %}
+                        Dashboard Online
+                    {% endif %}
+                </span>
+
+            </div>
+
+        </header>
+
+
+        {% if database_error %}
+
+        <div class="card">
+
+            <p>
+                Unable to load records from DynamoDB.
+                Check EC2 permissions and application logs.
+            </p>
+
+        </div>
+
+        {% endif %}
+
+
+        <!-- STATISTICS CARDS -->
+
+        <section class="cards">
+
+            <div class="card">
+
+                <p>Total Detections</p>
+
+                <h2 id="total-potholes">
+                    {{ total_potholes }}
+                </h2>
+
+                <span>
+                    Images with detected potholes
+                </span>
+
+            </div>
+
+
+            <div class="card">
+
+                <p>Detected Today</p>
+
+                <h2 id="detected-today">
+                    {{ detected_today }}
+                </h2>
+
+                <span>
+                    Today's detections (IST)
+                </span>
+
+            </div>
+
+
+            <div class="card">
+
+                <p>Mapped Detections</p>
+
+                <h2 id="mapped-potholes">
+                    {{ mapped_potholes }}
+                </h2>
+
+                <span>
+                    Records with valid linked GPS
+                </span>
+
+            </div>
+
+
+            <div class="card">
+
+                <p>Latest Detection</p>
+
+                <h2 class="latest"
+                    id="latest-detection">
+
+                    {{ latest_detection }}
+
+                </h2>
+
+                <span>
+                    Indian Standard Time
+                </span>
+
+            </div>
+
+        </section>
+
+
+        <!-- INTERACTIVE MAP -->
+
+        <section class="map-section"
+                 id="map-section">
+
+            <div class="section-header">
+
+                <div>
+
+                    <h2>Pothole Location Map</h2>
+
+                    <p>
+                        GPS locations of YOLO-detected potholes
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div id="pothole-map"></div>
+
+            <p class="map-info">
+
+                Red markers represent detection records
+                with valid linked GPS coordinates.
+                Click a marker to view its details.
+
+            </p>
+
+        </section>
+
+
+        <!-- POTHOLE RECORDS -->
+
+        <section class="table-section"
+                 id="records-section">
+
+            <div class="section-header">
+
+                <div>
+
+                    <h2>Pothole Records</h2>
+
+                    <p>
+                        Images where YOLO detected a pothole
+                    </p>
+
+                </div>
+
+                <button onclick="refreshDashboard()">
+                    Refresh
+                </button>
+
+            </div>
+
+            <div class="table-wrapper">
+
+                <table>
+
+                    <thead>
+
+                        <tr>
+
+                            <th>Record ID</th>
+
+                            <th>Date &amp; Time</th>
+
+                            <th>Latitude</th>
+
+                            <th>Longitude</th>
+
+                            <th>Distance</th>
+
+                            <th>Confidence</th>
+
+                            <th>Detections</th>
+
+                            <th>Image</th>
+
+                            <th>Location</th>
+
+                        </tr>
+
+                    </thead>
+
+                    <tbody id="pothole-table-body">
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <p class="note">
+
+                Only positive YOLO detections are displayed.
+                Images without valid GPS remain in the table
+                but are not shown on the map.
+
+            </p>
+
+            <p class="refresh-info"
+               id="refresh-info">
+
+                Automatic refresh every 30 seconds.
+
+            </p>
+
+        </section>
+
+    </main>
+
+
+    <!-- LEAFLET JAVASCRIPT -->
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+    </script>
+
+
+    <script>
+
+        // ==========================================
+        // INITIAL DATA FROM FLASK
+        // ==========================================
+
+        let potholes = {{ potholes | tojson }};
+
+        let map = null;
+
+        let markerLayer = null;
+
+        let mapFitted = false;
+
+        let refreshing = false;
+
+
+        // ==========================================
+        // INITIALIZE MAP
+        // ==========================================
+
+        function initializeMap() {
+
+            if (typeof L === "undefined") {
+
+                document.getElementById(
+                    "pothole-map"
+                ).textContent = "Map unavailable. Check internet connection.";
+
+                return;
+
+            }
+
+            // Default map location: Bengaluru.
+
+            map = L.map("pothole-map").setView(
+
+                [12.9716, 77.5946],
+
+                12
+
+            );
+
+            L.tileLayer(
+
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+
+                {
+
+                    maxZoom: 19,
+
+                    attribution:
+                        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+
+                }
+
+            ).addTo(map);
+
+            markerLayer = L.layerGroup().addTo(map);
+
+        }
+
+
+        // ==========================================
+        // GOOGLE MAPS LINK
+        // ==========================================
+
+        function googleMapsURL(p) {
+
+            return "https://www.google.com/maps/search/?api=1&query="
+
+                + encodeURIComponent(
+                    p.latitude + "," + p.longitude
+                );
+
+        }
+
+
+        // ==========================================
+        // SAFE HTML TEXT
+        // ==========================================
+
+        function escapeHTML(value) {
+
+            const div = document.createElement("div");
+
+            div.textContent = String(value ?? "");
+
+            return div.innerHTML.replace(/"/g, "&quot;")
+                                .replace(/'/g, "&#39;");
+
+        }
+
+
+        // ==========================================
+        // CREATE MARKER POPUP
+        // ==========================================
+
+        function createPopup(p) {
+
+            const confidence = (
+                p.confidence * 100
+            ).toFixed(1);
+
+            const distance = p.distance_cm !== null
+
+                ? p.distance_cm.toFixed(2) + " cm"
+
+                : "N/A";
+
+            const image = p.image_url
+
+                ? `<img src="${escapeHTML(p.image_url)}"
+                        alt="Captured pothole">`
+
+                : "";
+
+            return `
+
+                <div class="map-popup">
+
+                    <h3>Pothole Detected</h3>
+
+                    ${image}
+
+                    <p>
+                        <strong>Vehicle:</strong>
+                        ${escapeHTML(p.car_id)}
+                    </p>
+
+                    <p>
+                        <strong>Latitude:</strong>
+                        ${p.latitude.toFixed(6)}
+                    </p>
+
+                    <p>
+                        <strong>Longitude:</strong>
+                        ${p.longitude.toFixed(6)}
+                    </p>
+
+                    <p>
+                        <strong>Confidence:</strong>
+                        ${confidence}%
+                    </p>
+
+                    <p>
+                        <strong>Distance:</strong>
+                        ${distance}
+                    </p>
+
+                    <p>
+                        <strong>Sensor Time:</strong>
+                        ${escapeHTML(p.sensor_time)}
+                    </p>
+
+                    <a class="map-link"
+                       href="${googleMapsURL(p)}"
+                       target="_blank"
+                       rel="noopener noreferrer">
+
+                        Open in Google Maps
+
+                    </a>
+
+                </div>
+
+            `;
+
+        }
+
+
+        // ==========================================
+        // DISPLAY MAP MARKERS
+        // ==========================================
+
+        function updateMap(records) {
+
+            if (!map || !markerLayer) {
+                return;
+            }
+
+            markerLayer.clearLayers();
+
+            const coordinates = [];
+
+            records.forEach(p => {
+
+                if (!p.has_location) {
+                    return;
+                }
+
+                const position = [
+
+                    p.latitude,
+
+                    p.longitude
+
+                ];
+
+                const marker = L.circleMarker(
+
+                    position,
+
+                    {
+
+                        radius: 9,
+
+                        color: "#991b1b",
+
+                        fillColor: "#ef4444",
+
+                        fillOpacity: 0.9,
+
+                        weight: 2
+
+                    }
+
+                );
+
+                marker.bindPopup(
+                    createPopup(p)
+                );
+
+                marker.addTo(markerLayer);
+
+                coordinates.push(position);
+
+            });
+
+
+            // Fit map when valid locations first arrive.
+
+            if (!mapFitted && coordinates.length > 0) {
+
+                if (coordinates.length === 1) {
+
+                    map.setView(
+                        coordinates[0],
+                        17
+                    );
+
+                } else {
+
+                    map.fitBounds(
+
+                        coordinates,
+
+                        {
+
+                            padding: [40, 40],
+
+                            maxZoom: 17
+
+                        }
+
+                    );
+
+                }
+
+                mapFitted = true;
+
+            }
+
+        }
+
+
+        // ==========================================
+        // UPDATE POTHOLE TABLE
+        // ==========================================
+
+        function updateTable(records) {
+
+            const tbody = document.getElementById(
+                "pothole-table-body"
+            );
+
+            if (records.length === 0) {
+
+                tbody.innerHTML = `
+
+                    <tr>
+
+                        <td colspan="9" class="empty">
+
+                            No potholes detected yet.
+
+                        </td>
+
+                    </tr>
+
+                `;
+
+                return;
+
+            }
+
+            tbody.innerHTML = records.map(p => {
+
+                const latitude = p.has_location
+
+                    ? p.latitude.toFixed(6)
+
+                    : "N/A";
+
+                const longitude = p.has_location
+
+                    ? p.longitude.toFixed(6)
+
+                    : "N/A";
+
+                const distance = p.distance_cm !== null
+
+                    ? p.distance_cm.toFixed(2) + " cm"
+
+                    : "N/A";
+
+                const confidence = (
+                    p.confidence * 100
+                ).toFixed(1);
+
+                const image = p.image_url
+
+                    ? `
+
+                        <a href="${escapeHTML(p.image_url)}"
+                           target="_blank"
+                           rel="noopener noreferrer">
+
+                            <img class="image-thumbnail"
+                                 src="${escapeHTML(p.image_url)}"
+                                 alt="Pothole image"
+                                 loading="lazy">
+
+                        </a>
+
+                    `
+
+                    : "N/A";
+
+                const location = p.has_location
+
+                    ? `
+
+                        <a href="${googleMapsURL(p)}"
+                           target="_blank"
+                           rel="noopener noreferrer">
+
+                            View Map
+
+                        </a>
+
+                    `
+
+                    : `<span class="gps-missing">
+                           Unavailable
+                       </span>`;
+
+                return `
+
+                    <tr>
+
+                        <td>
+                            ${escapeHTML(p.id.slice(0, 12))}...
+                        </td>
+
+                        <td>
+                            ${escapeHTML(p.display_time)}
+                        </td>
+
+                        <td>
+                            ${latitude}
+                        </td>
+
+                        <td>
+                            ${longitude}
+                        </td>
+
+                        <td>
+                            ${distance}
+                        </td>
+
+                        <td>
+
+                            <span class="confidence">
+
+                                ${confidence}%
+
+                            </span>
+
+                        </td>
+
+                        <td>
+                            ${p.detection_count}
+                        </td>
+
+                        <td>
+                            ${image}
+                        </td>
+
+                        <td>
+                            ${location}
+                        </td>
+
+                    </tr>
+
+                `;
+
+            }).join("");
+
+        }
+
+
+        // ==========================================
+        // UPDATE STATISTICS
+        // ==========================================
+
+        function updateStatistics(stats) {
+
+            document.getElementById(
+                "total-potholes"
+            ).textContent = stats.total_potholes;
+
+            document.getElementById(
+                "detected-today"
+            ).textContent = stats.detected_today;
+
+            document.getElementById(
+                "mapped-potholes"
+            ).textContent = stats.mapped_potholes;
+
+            document.getElementById(
+                "latest-detection"
+            ).textContent = stats.latest_detection;
+
+        }
+
+
+        // ==========================================
+        // AUTOMATIC REFRESH
+        // ==========================================
+
+        async function refreshDashboard() {
+
+            if (refreshing) {
+                return;
+            }
+
+            refreshing = true;
+
+            try {
+
+                const response = await fetch(
+
+                    "/api/potholes",
+
+                    { cache: "no-store" }
+
+                );
+
+                if (!response.ok) {
+
+                    throw new Error("API request failed");
+
+                }
+
+                const data = await response.json();
+
+                if (!data.success) {
+
+                    throw new Error("Unable to load records");
+
+                }
+
+                potholes = data.potholes;
+
+                updateStatistics(data.statistics);
+
+                updateTable(potholes);
+
+                updateMap(potholes);
+
+                document.getElementById(
+                    "dashboard-status"
+                ).textContent = "Dashboard Online";
+
+                document.getElementById(
+                    "refresh-info"
+                ).textContent =
+
+                    "Last refreshed: "
+
+                    + new Date().toLocaleTimeString(
+
+                        "en-IN",
+
+                        { timeZone: "Asia/Kolkata" }
+
+                    )
+
+                    + " IST | Auto-refresh: 30 seconds";
+
+            } catch (error) {
+
+                console.error(error);
+
+                document.getElementById(
+                    "dashboard-status"
+                ).textContent = "Refresh failed";
+
+                document.getElementById(
+                    "refresh-info"
+                ).textContent =
+
+                    "Refresh failed. Retaining previous data.";
+
+            } finally {
+
+                refreshing = false;
+
+            }
+
+        }
+
+
+        // ==========================================
+        // START DASHBOARD
+        // ==========================================
+
+        initializeMap();
+
+        updateTable(potholes);
+
+        updateMap(potholes);
+
+        setInterval(
+
+            refreshDashboard,
+
+            30000
+
+        );
+
+    </script>
+
+</body>
+
+</html>

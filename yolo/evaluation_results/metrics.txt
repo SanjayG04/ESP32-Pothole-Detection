@@ -1,0 +1,20 @@
+Validation images: 396.0000
+Ground truth potholes: 1395.0000
+True positive boxes: 926.0000
+False positive boxes: 252.0000
+False negative boxes: 469.0000
+Precision: 0.7861
+Recall: 0.6638
+F1-score: 0.7198
+mAP@0.5: 0.7578
+mAP@0.5:0.95: 0.4820
+Image-level accuracy: 0.9621
+Average inference time (ms): 465.9423
+Minimum inference time (ms): 438.9630
+Maximum inference time (ms): 505.4542
+Average local processing (ms): 468.3018
+Model-only FPS: 2.1462
+Image TP: 381.0000
+Image FP: 0.0000
+Image FN: 15.0000
+Image TN: 0.0000

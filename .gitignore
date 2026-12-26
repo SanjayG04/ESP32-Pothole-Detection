@@ -1,0 +1,36 @@
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Dataset
+dataset/
+
+# Credentials
+.env
+.env.*
+*.pem
+*.key
+.aws/
+credentials
+
+# Backup and temporary files
+*_backup.py
+*.log
+*.tmp
+*.zip
+
+# IDE files
+.vscode/
+.idea/
+
+# Dashboard backups and local data
+*_backup.css
+*_backup.html
+yolo/dashboard/potholes.json
+yolo/dashboard/pothole-yolo
